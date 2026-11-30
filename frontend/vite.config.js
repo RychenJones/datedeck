@@ -8,6 +8,7 @@ export default defineConfig({
     include: [
       ...configDefaults.include.map((pattern) => `frontend/${pattern}`),
       'backend/seed/**/*.test.js',
+      'backend/pb_hooks/**/*.test.js',
     ],
     environment: 'jsdom',
     setupFiles: './frontend/src/test/setup.js',

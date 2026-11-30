@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AddIdeaModal from '../components/AddIdeaModal/AddIdeaModal.jsx';
+import AskAi from '../components/AskAi/AskAi.jsx';
 import AuthPanel from '../components/AuthPanel/AuthPanel.jsx';
 import DateDeckHeader from '../components/DateDeckHeader/DateDeckHeader.jsx';
 import FilterBar from '../components/FilterBar/FilterBar.jsx';
@@ -90,6 +91,7 @@ export default function Home() {
             )}
 
             <div className="home__content">
+              {user && view !== 'liked' && <AskAi key={user.id} />}
               <Page filters={filters} signedIn={signedIn} onSignIn={openAccount} />
             </div>
           </div>

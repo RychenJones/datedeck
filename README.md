@@ -71,6 +71,15 @@ It prints how many ideas it added, updated and skipped. Photos linked in the see
 
 The `dates` collection rules come from the migrations: anyone can list and view ideas, only signed-in users can add them (credited to themselves in `created_by`), and only the person who added an idea can edit or delete it (DD-10). Admins can still change anything in the dashboard. Check this in the live dashboard under **Collections → dates → API Rules** after the first deploy.
 
+# AI search (DD-19)
+
+The AI search runs in `backend/pb_hooks/ask_ai.pb.js`, so the Anthropic API key stays on the server. It is off for everyone except the accounts in the `ASK_AI_ALLOWED_EMAILS` server setting, a comma-separated list of emails. Everyone else does not see the search box, and the server rejects their requests. Each allowed person gets 10 questions an hour. It uses `claude-haiku-5-5`.
+
+**Never put the key in the code, in a commit, in `pb_hooks`, in `frontend/.env`, or in a `VITE_` variable.** Without a key, the rest of the app works and the search says it is not available.
+
+- **On your computer (optional):** use your own key, not a teammate's. Run `read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`, paste the key (it stays hidden), press Enter, then run `ASK_AI_ALLOWED_EMAILS="you@example.com" ./pocketbase serve` in that terminal, using the email of your DateDeck account.
+- **On the live server:** set `ANTHROPIC_API_KEY` and `ASK_AI_ALLOWED_EMAILS` as environment variables for the PocketBase service. Use a key made only for DateDeck, with a low monthly spend limit.
+
 # Branches and Pull Requests
 
 - `main` is protected: nobody pushes to it directly, and every change goes in through a pull request.
