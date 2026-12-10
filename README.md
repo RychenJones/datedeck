@@ -52,16 +52,6 @@ datedeck/
 - [x] Friendly screens when you're offline or a page isn't found
 - [x] Live online: the React app on Netlify and PocketBase on a cloud server
 - [ ] "Pick one for us" from your saved idea
-- [x] AI search: describe the date you want and get up to 3 matching ideas (only for allowed accounts)
-
-# AI search (DD-19)
-
-The AI search runs in `backend/pb_hooks/ask_ai.pb.js`, so the Anthropic API key stays on the server. It is off for everyone except the accounts in the `ASK_AI_ALLOWED_EMAILS` server setting, a comma-separated list of emails. Everyone else does not see the search box, and the server rejects their requests. Each allowed person gets 10 questions an hour, and everyone together 300 a day. It uses `claude-haiku-5-5`.
-
-**Never put the key in the code, in a commit, in `pb_hooks`, in `frontend/.env`, or in a `VITE_` variable.** Without a key, the rest of the app works and the search says it is not available.
-
-- **On your computer (optional):** use your own key, not a teammate's. Run `read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`, paste the key (it stays hidden), press Enter, then run `ASK_AI_ALLOWED_EMAILS="you@example.com" ./pocketbase serve` in that terminal, using the email of your DateDeck account.
-- **On the live server:** copy `ask_ai.pb.js` and `ask_ai_lib.js` into the `pb_hooks/` folder next to the `pocketbase` binary, set `ANTHROPIC_API_KEY` and `ASK_AI_ALLOWED_EMAILS` as environment variables for the PocketBase service (for example with `sudo systemctl edit pocketbase`), then restart it. Use a key made only for DateDeck, with a low monthly spend limit.
 
 # Team Communication
 
