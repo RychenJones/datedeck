@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pb } from '../lib/pocketbase.js';
-import { PAGE_SIZE, buildIdeasFilter, useIdeas } from './useIdeas.js';
+import { NO_FILTERS, PAGE_SIZE, buildIdeasFilter, useIdeaCounts, useIdeas } from './useIdeas.js';
 
 vi.mock('../lib/pocketbase.js', () => ({
   pb: {
@@ -74,6 +74,50 @@ describe('useIdeas', () => {
     expect(result.current.error).toBe(error);
   });
 
+  it('loads the ideas again when you retry after a failure', async () => {
+    collection.getList.mockRejectedValueOnce(new Error('PocketBase is unavailable'));
+    serve(makeIdeas(2));
+
+    const { result } = renderHook(() => useIdeas());
+    await waitFor(() => expect(result.current.status).toBe('error'));
+
+    act(() => result.current.retry());
+
+    expect(result.current.status).toBe('loading');
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.ideas.map((idea) => idea.title)).toEqual(['Idea 1', 'Idea 2']);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('retries only the page that failed and keeps the ideas it already has', async () => {
+    const ideas = makeIdeas(PAGE_SIZE + 5);
+    serve(ideas);
+    const { result } = renderHook(() => useIdeas());
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    collection.getList.mockRejectedValueOnce(new Error('PocketBase is unavailable'));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(result.current.ideas).toHaveLength(PAGE_SIZE);
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.ideas).toHaveLength(PAGE_SIZE + 5));
+    expect(result.current.status).toBe('ready');
+    expect(collection.getList).toHaveBeenLastCalledWith(2, PAGE_SIZE, expect.any(Object));
+  });
+
+  it('does nothing when you retry while nothing has failed', async () => {
+    serve(makeIdeas(2));
+    const { result } = renderHook(() => useIdeas());
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    act(() => result.current.retry());
+
+    expect(result.current.status).toBe('ready');
+    expect(collection.getList).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a cancelled request', async () => {
     collection.getList.mockRejectedValue(
       Object.assign(new Error('autocancelled'), { isAbort: true }),
@@ -140,6 +184,45 @@ describe('useIdeas', () => {
     expect(collection.getList).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the sample ideas when the database has no ideas yet', async () => {
+    const { result } = renderHook(() => useIdeas(undefined, { samplesWhenEmpty: true }));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.ideas.map((idea) => idea.id)).toEqual([
+      'sample-1',
+      'sample-2',
+      'sample-3',
+      'sample-4',
+      'sample-5',
+    ]);
+    expect(result.current.totalItems).toBe(5);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  it('shows only database ideas when the database has some', async () => {
+    const ideas = makeIdeas(2);
+    serve(ideas);
+
+    const { result } = renderHook(() => useIdeas(undefined, { samplesWhenEmpty: true }));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.ideas).toEqual(ideas);
+  });
+
+  it('shows no sample ideas when the filters match nothing in a database that has ideas', async () => {
+    collection.getList.mockImplementation(async (page, perPage, { filter }) => {
+      const items = filter ? [] : makeIdeas(1);
+      return { page, perPage, totalItems: items.length, totalPages: items.length, items };
+    });
+
+    const { result } = renderHook(() =>
+      useIdeas({ categories: ['Outdoors'] }, { samplesWhenEmpty: true }),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.ideas).toEqual([]);
+  });
+
   it('gives each photo its full PocketBase link', async () => {
     serve([{ id: 'idea-1', title: 'Picnic', photo: 'picnic.jpg' }]);
 
@@ -188,5 +271,56 @@ describe('buildIdeasFilter', () => {
 
   it('finds free ideas with a maximum price of 0', () => {
     expect(buildIdeasFilter({ maxPrice: 0 })).toBe('price <= 0');
+  });
+});
+
+describe('useIdeaCounts', () => {
+  const databaseIdea = {
+    id: 'database-1',
+    title: 'Database date',
+    description: '',
+    place_name: '',
+    location: 'Downtown Rexburg',
+    price: 5,
+    category: 'Food',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pb.collection.mockReturnValue({ getFullList: vi.fn().mockResolvedValue([databaseIdea]) });
+  });
+
+  it('counts only database ideas for the deck once the database has ideas', async () => {
+    const { result } = renderHook(() => useIdeaCounts(NO_FILTERS, { samplesWhenEmpty: true }));
+
+    await waitFor(() => expect(result.current.categories.Food).toBe(1));
+    expect(result.current.categories.Outdoors).toBe(0);
+    expect(result.current.locations['Outside Rexburg']).toBe(0);
+  });
+
+  it('counts the sample ideas too for All ideas, which shows them', async () => {
+    const { result } = renderHook(() => useIdeaCounts(NO_FILTERS, { includeSamples: true }));
+
+    await waitFor(() => expect(result.current.categories.Food).toBe(1));
+    expect(result.current.categories.Outdoors).toBe(2);
+  });
+
+  it('counts the sample ideas for the deck while the database is empty', async () => {
+    pb.collection.mockReturnValue({ getFullList: vi.fn().mockResolvedValue([]) });
+
+    const { result } = renderHook(() => useIdeaCounts(NO_FILTERS, { samplesWhenEmpty: true }));
+
+    await waitFor(() => expect(result.current.categories.Outdoors).toBe(2));
+  });
+
+  it('counts nothing for the deck when PocketBase fails, because the deck shows an error', async () => {
+    pb.collection.mockReturnValue({ getFullList: vi.fn().mockRejectedValue(new Error('down')) });
+    const getFullList = pb.collection().getFullList;
+
+    const { result } = renderHook(() => useIdeaCounts(NO_FILTERS, { samplesWhenEmpty: true }));
+
+    await waitFor(() => expect(getFullList).toHaveBeenCalled());
+    await act(async () => {});
+    expect(result.current.categories.Outdoors ?? 0).toBe(0);
   });
 });
